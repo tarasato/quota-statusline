@@ -1,0 +1,12 @@
+{
+  "name": "quota-statusline",
+  "interface": { "displayName": "Quota status line" },
+  "plugins": [
+    {
+      "name": "quota-statusline",
+      "source": { "source": "local", "path": "./" },
+      "policy": { "installation": "AVAILABLE", "authentication": "ON_INSTALL" },
+      "category": "Productivity"
+    }
+  ]
+}

@@ -1,0 +1,3 @@
+# Read by Codex only: this skill starts when the person names it, $quota-statusline:statusline.
+policy:
+  allow_implicit_invocation: false

@@ -1,0 +1,11 @@
+# For Hermes Agent. Claude Code reads .claude-plugin/plugin.json, Codex reads plugin.json.
+manifest_version: 2
+name: quota-statusline
+version: 1.1.0
+description: "Your 5-hour and weekly limits, and when they start again: in the terminal after each answer, anywhere with /quota"
+author: tarasato
+license: MIT
+homepage: https://github.com/tarasato/quota-statusline
+tags: [statusline, usage, limits, quota]
+requires_hermes: ">=0.23.1"
+provides_hooks: [pre_api_request, post_llm_call]

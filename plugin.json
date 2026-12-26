@@ -1,0 +1,11 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "quota-statusline",
+  "version": "1.1.0",
+  "description": "Your limits with a countdown, the context and the cost: two lines under the prompt",
+  "author": { "name": "tarasato", "url": "https://github.com/tarasato" },
+  "homepage": "https://github.com/tarasato/quota-statusline",
+  "repository": "https://github.com/tarasato/quota-statusline",
+  "license": "MIT",
+  "keywords": ["statusline", "usage", "limits", "quota"]
+}

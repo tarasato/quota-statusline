@@ -21,8 +21,6 @@ import subprocess
 import sys
 import time
 
-sys.stdout.reconfigure(encoding="utf-8")
-
 RESET, DIM = "\033[0m", "\033[2m"
 GREEN, YELLOW, RED, CYAN, MAGENTA = "\033[32m", "\033[33m", "\033[31m", "\033[36m", "\033[35m"
 
@@ -152,6 +150,11 @@ def fable_week(seven):
         return None
 
 
+def starts_again(resets, today):
+    """When a limit starts again: the hour when that is today, else the day, and the time left."""
+    return f"↻ {time.strftime('%H:%M' if today else '%a %d', time.localtime(resets))} ({countdown(resets - time.time())})"
+
+
 def limit(label, window):
     pct = get(window, "used_percentage")
     if pct is None:
@@ -159,10 +162,10 @@ def limit(label, window):
     text = f"{label} {color_for(pct)}{pct:.0f}%{RESET}"
     resets = get(window, "resets_at")
     if resets:
-        fmt = "%H:%M" if label == "5h" else "%a %d"
-        left = countdown(resets - time.time())
-        text += f" {DIM}↻ {time.strftime(fmt, time.localtime(resets))} ({left}){RESET}"
+        text += f" {DIM}{starts_again(resets, label == '5h')}{RESET}"
     return text
+
+
 # What says that ultracode was turned on or off, in the transcript (raw bytes; no quotes inside a
 # notice, so quoted text cannot match):
 #   "Ultracode on (this session only): ..." / "Ultracode off. ..."       /effort, only ultracode changed
@@ -305,20 +308,6 @@ def ultracode_on(transcript, since=None):
     except OSError:
         pass
     return fresh(rec)
-    rec = {"pos": size, "ultra": ultra}
-    cache[transcript] = rec
-    if len(cache) > 50:
-        for k in list(cache)[: len(cache) - 50]:
-            del cache[k]
-    try:
-        os.makedirs(os.path.dirname(CACHE), exist_ok=True)
-        tmp = CACHE + ".%d" % os.getpid()
-        with open(tmp, "w", encoding="utf-8") as f:
-            json.dump(cache, f)
-        os.replace(tmp, CACHE)
-    except OSError:
-        pass
-    return ultra
 
 
 def permission_mode(transcript):
@@ -372,79 +361,83 @@ def workflow_size():
     return v if isinstance(v, str) and re.fullmatch(r"[\w-]{1,24}", v) else None
 
 
+def main():
+    sys.stdout.reconfigure(encoding="utf-8")
+    if sys.argv[1:] == ["--refresh-usage"]:
+        try:
+            refresh_usage()
+        except (OSError, subprocess.SubprocessError):
+            pass
+        return
+
+    data = json.loads(sys.stdin.buffer.read().decode("utf-8-sig").strip() or "{}")  # tolerate a BOM / empty input
+    sep = f" {DIM}·{RESET} "
+
+    # Line 1: where am I, which model
+    cwd = get(data, "workspace", "current_dir") or data.get("cwd") or ""
+    folder = os.path.basename(cwd.rstrip("/\\")) or cwd
+    line1 = [f"{CYAN}{folder}{RESET}"]
+    branch = git_info(cwd) if cwd else None
+    if branch:
+        line1.append(f"{MAGENTA}{branch}{RESET}")
+    model = get(data, "model", "display_name")
+    if model:
+        effort = get(data, "effort", "level")
+        line1.append(model + (f" {DIM}({effort}){RESET}" if effort else ""))
+    transcript = data.get("transcript_path")
+    if isinstance(transcript, str) and transcript:
+        if ultracode_on(transcript):
+            size = workflow_size()
+            line1.append(f"{MAGENTA}⚡ultracode{RESET}" + (f" {DIM}({size}){RESET}" if size else ""))
+        mode = permission_mode(transcript)
+        if mode and mode != "default":
+            line1.append(f"{YELLOW if mode in ('auto', 'acceptEdits') else RED if mode.startswith('bypass') else CYAN}{mode}{RESET}")
+        runs, busy = workflows(transcript)
+        if runs:
+            line1.append(f"{MAGENTA}wf {runs}{RESET}" + (f" {DIM}· {busy} agent{'s' if busy != 1 else ''}{RESET}" if busy else ""))
+    if data.get("fast_mode"):
+        line1.append(f"{YELLOW}fast{RESET}")
+    agent = get(data, "agent", "name")
+    if agent:
+        line1.append(f"agent:{agent}")
+    if get(data, "vim", "mode"):
+        line1.append(get(data, "vim", "mode"))
+
+    # Line 2: how much have I used
+    line2 = []
+    pct = get(data, "context_window", "used_percentage")
+    if pct is not None:
+        ctx = f"ctx {bar(pct)} {pct:.0f}%"
+        used = (get(data, "context_window", "total_input_tokens") or 0) + (
+            get(data, "context_window", "total_output_tokens") or 0
+        )
+        size = get(data, "context_window", "context_window_size")
+        if used and size:
+            ctx += f" {DIM}({tokens(used)}/{tokens(size)}){RESET}"
+        line2.append(ctx)
+    for label, key in (("5h", "five_hour"), ("7d", "seven_day")):
+        text = limit(label, get(data, "rate_limits", key))
+        if text:
+            line2.append(text)
+    if get(data, "rate_limits"):  # subscription plans only
+        text = limit("Fable", fable_week(get(data, "rate_limits", "seven_day")))
+        if text:
+            line2.append(text)
+    cost = get(data, "cost", "total_cost_usd")
+    if cost is not None:
+        line2.append(f"${cost:.2f}")
+    duration = get(data, "cost", "total_duration_ms")
+    if duration:
+        mins = int(duration // 60000)
+        line2.append(f"{mins // 60}h{mins % 60:02d}m" if mins >= 60 else f"{mins}m")
+    added, removed = get(data, "cost", "total_lines_added"), get(data, "cost", "total_lines_removed")
+    if added or removed:
+        line2.append(f"{GREEN}+{added or 0}{RESET}/{RED}-{removed or 0}{RESET}")
+
+    print(sep.join(line1))
+    if line2:
+        print(sep.join(line2))
 
 
-if sys.argv[1:] == ["--refresh-usage"]:
-    try:
-        refresh_usage()
-    except (OSError, subprocess.SubprocessError):
-        pass
-    sys.exit(0)
-
-data = json.loads(sys.stdin.buffer.read().decode("utf-8-sig").strip() or "{}")  # tolerate a BOM / empty input
-sep = f" {DIM}·{RESET} "
-
-# Line 1: where am I, which model
-cwd = get(data, "workspace", "current_dir") or data.get("cwd") or ""
-folder = os.path.basename(cwd.rstrip("/\\")) or cwd
-line1 = [f"{CYAN}{folder}{RESET}"]
-branch = git_info(cwd) if cwd else None
-if branch:
-    line1.append(f"{MAGENTA}{branch}{RESET}")
-model = get(data, "model", "display_name")
-if model:
-    effort = get(data, "effort", "level")
-    line1.append(model + (f" {DIM}({effort}){RESET}" if effort else ""))
-transcript = data.get("transcript_path")
-if isinstance(transcript, str) and transcript:
-    if ultracode_on(transcript):
-        size = workflow_size()
-        line1.append(f"{MAGENTA}⚡ultracode{RESET}" + (f" {DIM}({size}){RESET}" if size else ""))
-    mode = permission_mode(transcript)
-    if mode and mode != "default":
-        line1.append(f"{YELLOW if mode in ('auto', 'acceptEdits') else RED if mode.startswith('bypass') else CYAN}{mode}{RESET}")
-    runs, busy = workflows(transcript)
-    if runs:
-        line1.append(f"{MAGENTA}wf {runs}{RESET}" + (f" {DIM}· {busy} agent{'s' if busy != 1 else ''}{RESET}" if busy else ""))
-if data.get("fast_mode"):
-    line1.append(f"{YELLOW}fast{RESET}")
-agent = get(data, "agent", "name")
-if agent:
-    line1.append(f"agent:{agent}")
-if get(data, "vim", "mode"):
-    line1.append(get(data, "vim", "mode"))
-
-# Line 2: how much have I used
-line2 = []
-pct = get(data, "context_window", "used_percentage")
-if pct is not None:
-    ctx = f"ctx {bar(pct)} {pct:.0f}%"
-    used = (get(data, "context_window", "total_input_tokens") or 0) + (
-        get(data, "context_window", "total_output_tokens") or 0
-    )
-    size = get(data, "context_window", "context_window_size")
-    if used and size:
-        ctx += f" {DIM}({tokens(used)}/{tokens(size)}){RESET}"
-    line2.append(ctx)
-for label, key in (("5h", "five_hour"), ("7d", "seven_day")):
-    text = limit(label, get(data, "rate_limits", key))
-    if text:
-        line2.append(text)
-if get(data, "rate_limits"):  # subscription plans only
-    text = limit("Fable", fable_week(get(data, "rate_limits", "seven_day")))
-    if text:
-        line2.append(text)
-cost = get(data, "cost", "total_cost_usd")
-if cost is not None:
-    line2.append(f"${cost:.2f}")
-duration = get(data, "cost", "total_duration_ms")
-if duration:
-    mins = int(duration // 60000)
-    line2.append(f"{mins // 60}h{mins % 60:02d}m" if mins >= 60 else f"{mins}m")
-added, removed = get(data, "cost", "total_lines_added"), get(data, "cost", "total_lines_removed")
-if added or removed:
-    line2.append(f"{GREEN}+{added or 0}{RESET}/{RED}-{removed or 0}{RESET}")
-
-print(sep.join(line1))
-if line2:
-    print(sep.join(line2))
+if __name__ == "__main__":
+    main()
