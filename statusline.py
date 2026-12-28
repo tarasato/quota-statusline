@@ -14,6 +14,7 @@ The weekly limit of the Fable models is not in the JSON either: `claude -p /usag
 call, no tokens). It takes seconds, so a detached process runs it every 5 minutes and this script
 shows the cached answer (usage.json next to CACHE; Agent Lab reads the same file).
 """
+import hashlib
 import json
 import os
 import re
@@ -85,6 +86,15 @@ def usage_dir():
     return os.path.dirname(CACHE)
 
 
+def usage_file(kind):
+    """usage.json or usage.stamp. Another profile (CLAUDE_CONFIG_DIR) can be another account: it has files of its own."""
+    own = os.environ.get("CLAUDE_CONFIG_DIR")
+    own = os.path.abspath(os.path.expanduser(own)) if own else ""
+    if not own or own == os.path.join(os.path.expanduser("~"), ".claude"):
+        return os.path.join(usage_dir(), "usage." + kind)
+    return os.path.join(usage_dir(), "usage-%s.%s" % (hashlib.sha1(own.encode("utf-8")).hexdigest()[:12], kind))
+
+
 def parse_usage(text):
     """{"pct", "same_reset"} of the "Current week (Fable)" line of /usage, else None."""
     row = re.compile(r"^Current week \(([^)]+)\): (\d+(?:\.\d+)?)% used(?:.*?\bresets (.+))?$", re.M)
@@ -110,16 +120,16 @@ def refresh_usage():
     ).stdout.decode("utf-8", "replace")
     if "Current week (" not in out:
         return  # not logged in, offline, or another wording: keep the last answer until it is too old
-    tmp = os.path.join(usage_dir(), "usage.json.%d" % os.getpid())
+    tmp = "%s.%d" % (usage_file("json"), os.getpid())
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump({"at": time.time(), "fable": parse_usage(out)}, f)
-    os.replace(tmp, os.path.join(usage_dir(), "usage.json"))
+    os.replace(tmp, usage_file("json"))
 
 
 def fable_week(seven):
     """The Fable weekly window like the JSON's own ones, from usage.json; starts a refresh when due."""
     now = time.time()
-    stamp = os.path.join(usage_dir(), "usage.stamp")
+    stamp = usage_file("stamp")
     try:
         due = now - os.path.getmtime(stamp) >= USAGE_EVERY
     except OSError:
@@ -138,7 +148,7 @@ def fable_week(seven):
         except OSError:
             pass
     try:
-        with open(os.path.join(usage_dir(), "usage.json"), encoding="utf-8") as f:
+        with open(usage_file("json"), encoding="utf-8") as f:
             u = json.load(f)
         if not 0 <= now - u["at"] <= USAGE_MAX_AGE or not u["fable"]:
             return None
