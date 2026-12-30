@@ -124,7 +124,7 @@ def render(state):
 
 def respond(method, params):
     if method == "initialize":
-        return {"protocolVersion": "2025-06-18", "capabilities": {"tools": {}, "resources": {}}, "serverInfo": {"name": "quota-statusline", "version": "1.1.1"}}
+        return {"protocolVersion": "2025-06-18", "capabilities": {"tools": {}, "resources": {}}, "serverInfo": {"name": "quota-statusline", "version": "1.2.0"}}
     if method == "ping":
         return {}
     if method == "tools/list":

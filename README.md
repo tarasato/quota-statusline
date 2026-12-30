@@ -35,9 +35,11 @@ ctx ▓▓▓▓░░░░░░ 43% (118k/258k) · 5h 84% ↻ 14:33 (2h 13m 0
 
 | | อัปเดต | ถอน |
 |---|---|---|
-| Claude Code | `claude plugin update quota-statusline@quota-statusline` | พิมพ์ `/quota-statusline:statusline off` ก่อน แล้ว `claude plugin uninstall quota-statusline@quota-statusline` |
-| Codex | `codex plugin marketplace upgrade quota-statusline` | เลือก "Default status line" ใน `/statusline` ก่อน แล้ว `codex plugin remove quota-statusline@quota-statusline` |
+| Claude Code | `/quota-statusline:statusline update` หรือใน shell `claude plugin marketplace update quota-statusline && claude plugin update quota-statusline@quota-statusline` | พิมพ์ `/quota-statusline:statusline off` ก่อน แล้ว `claude plugin uninstall quota-statusline@quota-statusline` |
+| Codex | `$quota-statusline:statusline update` หรือใน shell `codex plugin marketplace upgrade quota-statusline` | เลือก "Default status line" ใน `/statusline` ก่อน แล้ว `codex plugin remove quota-statusline@quota-statusline` |
 | Hermes | พิมพ์ `/plugins update` ใน Hermes (อัปเดตทุกปลั๊กอิน) | `hermes plugins remove quota-statusline` |
+
+มีรุ่นใหม่ Claude Code จะบอกวันละครั้งตอนเริ่ม session · ปลั๊กอินอ่านไฟล์สาธารณะไฟล์เดียวของ repo นี้บน GitHub วันละครั้ง ไม่ส่งข้อมูลของคุณ และไม่ติดตั้งอะไรเอง · ปิดด้วย `NO_PLUGIN_UPDATE_CHECK=1` (ปิดทุกปลั๊กอินของผม) · Hermes เช็กเองได้ด้วย `hermes plugins check-updates`
 
 ## Claude Code
 
@@ -273,10 +275,11 @@ open(os.path.expanduser("~/.claude/statusline-last.json"), "w").write(json.dumps
 | `codex_statusline.py` · `mcp.json` · `plugin.json` · `.agents/` | แถบของ Codex: MCP server เล็ก ๆ ที่ Codex เปิดเอง |
 | `__init__.py` · `plugin.yaml` | โควตาใน Hermes และคำสั่ง `/quota` |
 | `plugin_setup.py` · `skills/` · `hooks/` · `.claude-plugin/` | ปลั๊กอินของ Claude Code: เปิด ปิด และอัปเดต |
+| `updates.py` | บอกว่ามีรุ่นใหม่ และอัปเดตให้เมื่อสั่ง |
 | `merge_settings.py` | ใส่ `statusLine` ลง settings.json อย่างปลอดภัย |
 | `install.sh` / `install.ps1` | ตัวติดตั้งของ Claude Code บน Linux-macOS / Windows |
 
-เทสต์: `python3 tests/test_setup.py` และ `python3 tests/test_agents.py`
+เทสต์: `python3 tests/test_setup.py` `python3 tests/test_agents.py` และ `python3 tests/test_updates.py`
 
 ## License
 
